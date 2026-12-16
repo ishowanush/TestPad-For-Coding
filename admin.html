@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TestPad — Instructor Studio</title>
+  <!-- No indexing meta — keeps this page hidden from search engines -->
+  <meta name="robots" content="noindex, nofollow">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Firebase Realtime Database SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .editor-textarea {
+      tab-size: 4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col font-sans overflow-hidden select-none">
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed top-5 right-5 z-50 transform transition-all duration-300 -translate-y-28 opacity-0 bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-lg shadow-2xl flex items-center space-x-3 text-xs">
+    <i id="toastIcon" class="fa-solid fa-circle-check text-amber-400 text-base"></i>
+    <span id="toastMsg" class="font-medium">Notification</span>
+  </div>
+
+  <!-- ================= ADMIN LOGIN SCREEN ================= -->
+  <section id="adminLoginView" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 p-4">
+    <div class="absolute inset-0 overflow-hidden pointer-events-none">
+      <div class="absolute -top-40 -right-40 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl"></div>
+      <div class="absolute -bottom-40 -left-40 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl"></div>
+    </div>
+
+    <div class="relative w-full max-w-sm bg-slate-900/90 border border-slate-800 backdrop-blur-md rounded-2xl shadow-2xl p-8">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-400 mb-4 border border-amber-500/20">
+          <i class="fa-solid fa-shield-halved text-2xl"></i>
+        </div>
+        <h2 class="text-2xl font-black tracking-tight text-white">Admin <span class="text-amber-400">Studio</span></h2>
+        <p class="text-xs text-slate-400 mt-1">Instructor-only access — Chitkara University</p>
+        <p class="text-[10px] text-slate-600 mt-1">This page is not linked publicly</p>
+      </div>
+
+      <div id="loginError" class="hidden mb-4 p-3 bg-red-950/80 border border-red-800 rounded-lg text-xs text-red-300 flex items-center space-x-2">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>Invalid credentials. Access denied.</span>
+      </div>
+
+      <form onsubmit="adminLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Admin Username</label>
+          <div class="relative">
+            <i class="fa-solid fa-user-shield absolute left-3.5 top-3 text-slate-500 text-xs"></i>
+            <input type="text" id="adminUser" required autocomplete="off" placeholder="Instructor username"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 transition">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Admin Password</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-3 text-slate-500 text-xs"></i>
+            <input type="password" id="adminPass" required autocomplete="off" placeholder="••••••••"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 transition">
+            <button type="button" onclick="togglePassVis()" class="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300 text-xs">
+              <i id="passEye" class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full py-2.5 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-slate-950 text-xs font-black rounded-lg transition shadow-lg shadow-amber-900/30 flex items-center justify-center space-x-2">
+          <span>Access Instructor Studio</span>
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-800/60 text-center">
+        <a href="index.html" class="text-[11px] text-slate-500 hover:text-emerald-400 transition flex items-center justify-center space-x-1">
+          <i class="fa-solid fa-arrow-left text-[10px]"></i>
+          <span>Back to Student TestPad</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ADMIN STUDIO ================= -->
+  <section id="adminStudioView" class="hidden flex-1 flex flex-col h-full bg-slate-950 overflow-hidden">
+
+    <!-- Admin Navbar -->
+    <header class="h-14 bg-slate-900 border-b border-slate-800 px-6 flex items-center justify-between shrink-0">
+      <div class="flex items-center space-x-4">
+        <div class="flex items-center space-x-2 text-amber-400 font-extrabold text-lg">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>TestPad <span class="text-white text-sm font-semibold">Admin Studio</span></span>
+        </div>
+        <span class="text-slate-700">|</span>
+        <span class="px-2 py-0.5 text-[10px] font-bold bg-amber-950 text-amber-400 border border-amber-800 rounded uppercase tracking-wider">CAT-1 Instructor</span>
+        <span class="text-[11px] text-slate-500" id="adminWelcome"></span>
+      </div>
+
+      <div class="flex items-center space-x-2.5 text-xs">
+        <!-- Cloud Sync Button -->
+        <button onclick="openCloudModal()" id="btnCloudSync"
+          class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-md transition font-medium">
+          <i class="fa-solid fa-cloud text-amber-400 text-[11px]"></i>
+          <span>Live Cloud Sync</span>
+          <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-yellow-500"></span>
+        </button>
+
+        <!-- Export questions.json -->
+        <button onclick="exportQuestionsJson()"
+          class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-md transition font-medium"
+          title="Download updated questions.json for Netlify">
+          <i class="fa-solid fa-file-arrow-down text-emerald-400 text-[11px]"></i>
+          <span>Export questions.json</span>
+        </button>
+
+        <a href="index.html" target="_blank"
+          class="flex items-center space-x-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-md transition font-medium">
+          <i class="fa-solid fa-arrow-up-right-from-square text-emerald-400 text-[11px]"></i>
+          <span>Open Student Portal</span>
+        </a>
+
+        <button onclick="adminLogout()"
+          class="flex items-center space-x-1.5 px-3 py-1.5 bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/80 rounded-md transition font-medium">
+          <i class="fa-solid fa-right-from-bracket text-[11px]"></i>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Admin Main Body -->
+    <div class="flex-1 flex overflow-hidden">
+
+      <!-- Sidebar: Question Bank -->
+      <aside class="w-80 border-r border-slate-800 bg-slate-900/60 flex flex-col overflow-y-auto shrink-0">
+        <div class="p-5 pb-0">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">
+              Problem Bank (<span id="questionCount">10</span>)
+            </h3>
+            <span class="text-[10px] text-emerald-400 font-semibold bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800">Live to Students</span>
+          </div>
+        </div>
+
+        <!-- Search -->
+        <div class="px-5 pb-3">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+            <input type="text" id="searchQ" oninput="filterQuestions()" placeholder="Search problems..."
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+
+        <div id="adminQuestionsList" class="px-5 space-y-2.5 flex-1 overflow-y-auto pb-5"></div>
+
+        <div class="p-5 pt-4 border-t border-slate-800 text-[11px] text-slate-500 leading-relaxed">
+          <i class="fa-solid fa-circle-info text-amber-400 mr-1"></i>
+          All changes are saved to browser localStorage and instantly visible to students on the same Netlify domain.
+        </div>
+      </aside>
+
+      <!-- Right: Form -->
+      <main class="flex-1 overflow-y-auto p-8 bg-slate-950">
+        <div class="max-w-4xl mx-auto space-y-6">
+
+          <!-- Header -->
+          <div class="flex items-center justify-between pb-4 border-b border-slate-800">
+            <div>
+              <h2 id="formHeading" class="text-xl font-bold text-white">Create New CAT-1 Problem</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Author scenario statement, I/O specifications, public sample cases, and confidential hidden cases.</p>
+            </div>
+            <div class="flex items-center space-x-2">
+              <span id="editingBadge" class="hidden px-2 py-1 bg-amber-950 text-amber-400 border border-amber-800 rounded text-[10px] font-bold uppercase tracking-wider">
+                <i class="fa-solid fa-pen-to-square mr-1"></i>Editing Existing
+              </span>
+              <button onclick="resetAdminForm()" class="px-3 py-1.5 text-xs text-slate-400 hover:text-white bg-slate-900 border border-slate-800 rounded-md">
+                <i class="fa-solid fa-rotate-left mr-1"></i>Reset / New
+              </button>
+            </div>
+          </div>
+
+          <!-- Form -->
+          <form id="problemCreationForm" onsubmit="saveProblem(event)" class="space-y-6">
+            <input type="hidden" id="editingId" value="">
+
+            <div class="grid grid-cols-3 gap-4">
+              <div class="col-span-2">
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Problem Title</label>
+                <input type="text" id="formTitle" required placeholder="e.g. Smart Irrigation Water Calculator"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500 transition">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Difficulty Tier</label>
+                <select id="formDifficulty" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Time Limit (ms)</label>
+                <input type="number" id="formTimeLimit" value="1000"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Memory Limit (MB)</label>
+                <input type="number" id="formMemoryLimit" value="256"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">CAT-1 Topic Tag</label>
+                <input type="text" id="formCatTopic" placeholder="e.g. math.h, Ternary Operator"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1.5">Scenario & Problem Statement</label>
+              <textarea id="formDescription" rows="5" required placeholder="Describe the real-world scenario and what the program must compute..."
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 focus:outline-none focus:border-amber-500 resize-y"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Input Format</label>
+                <textarea id="formInputFormat" rows="2" placeholder="e.g. Four space-separated floats: a, b, c, d"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500 resize-none"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Output Format</label>
+                <textarea id="formOutputFormat" rows="2" placeholder="e.g. Result: <val>"
+                  class="w-full bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500 resize-none"></textarea>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1.5">Input / Output Constraints</label>
+              <textarea id="formConstraints" rows="2" placeholder="e.g. 1 <= N <= 10000"
+                class="w-full bg-slate-900 border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500 resize-none"></textarea>
+            </div>
+
+            <!-- C Starter Template -->
+            <div class="p-4 bg-slate-900/80 border border-slate-800 rounded-xl">
+              <label class="block text-xs font-semibold text-emerald-400 mb-2 flex items-center">
+                <i class="fa-solid fa-code mr-1.5"></i>C Language Starter Template (shown to students)
+              </label>
+              <textarea id="formTemplateC" rows="8" placeholder="#include <stdio.h>&#10;&#10;int main() {&#10;    // Write C code here&#10;    return 0;&#10;}"
+                class="editor-textarea w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 resize-y"></textarea>
+            </div>
+
+            <!-- Sample Test Cases -->
+            <div class="p-5 bg-slate-900/80 border border-slate-800 rounded-xl space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h4 class="text-sm font-bold text-emerald-400 flex items-center"><i class="fa-solid fa-vial mr-2"></i>Public Sample Test Cases</h4>
+                  <p class="text-[11px] text-slate-400">Visible to students with input, expected output, and explanations.</p>
+                </div>
+                <button type="button" onclick="addSampleRow()" class="px-2.5 py-1 text-xs font-medium bg-emerald-950 text-emerald-400 border border-emerald-800 rounded hover:bg-emerald-900 transition">
+                  <i class="fa-solid fa-plus mr-1"></i>Add Case
+                </button>
+              </div>
+              <div id="sampleCasesInputsList" class="space-y-3"></div>
+            </div>
+
+            <!-- Hidden Test Cases -->
+            <div class="p-5 bg-slate-900/80 border border-slate-800 rounded-xl space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h4 class="text-sm font-bold text-amber-400 flex items-center"><i class="fa-solid fa-user-secret mr-2"></i>Confidential Hidden Judge Cases</h4>
+                  <p class="text-[11px] text-slate-400">Students only see passed/failed count — inputs and outputs are never revealed.</p>
+                </div>
+                <button type="button" onclick="addHiddenRow()" class="px-2.5 py-1 text-xs font-medium bg-amber-950 text-amber-400 border border-amber-800 rounded hover:bg-amber-900 transition">
+                  <i class="fa-solid fa-plus mr-1"></i>Add Case
+                </button>
+              </div>
+              <div id="hiddenCasesInputsList" class="space-y-3"></div>
+            </div>
+
+            <!-- Save -->
+            <div class="pt-4 flex items-center justify-between">
+              <p class="text-[11px] text-slate-500"><i class="fa-solid fa-database text-amber-400 mr-1"></i>Saved to localStorage — instantly visible on student page.</p>
+              <div class="flex items-center space-x-3">
+                <button type="button" onclick="resetAdminForm()" class="px-4 py-2 text-xs text-slate-400 hover:text-white bg-slate-900 border border-slate-800 rounded-lg transition">Cancel</button>
+                <button type="submit"
+                  class="px-6 py-2.5 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-slate-950 font-black text-xs rounded-lg transition shadow-lg shadow-amber-950/50 flex items-center space-x-2">
+                  <i class="fa-solid fa-floppy-disk"></i>
+                  <span id="saveBtn">Publish Problem</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+
+    <!-- ================= CLOUD SYNC SETTINGS MODAL ================= -->
+    <div id="cloudModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl relative">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div class="flex items-center space-x-2 text-amber-400 font-bold text-sm">
+            <i class="fa-solid fa-cloud text-base"></i>
+            <span>Live Cloud Sync Settings</span>
+          </div>
+          <button onclick="closeCloudModal()" class="text-slate-400 hover:text-white text-sm"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <!-- Connection Status -->
+        <div id="cloudStatusCard" class="p-3 bg-slate-950 rounded-lg border border-slate-800 flex items-center justify-between text-xs">
+          <div class="flex items-center space-x-2">
+            <span id="cloudModalDot" class="w-2.5 h-2.5 rounded-full bg-yellow-500"></span>
+            <span id="cloudModalStatusText" class="font-semibold text-slate-300">Local Storage Mode</span>
+          </div>
+          <span class="text-[10px] text-slate-500" id="cloudSyncSubtext">Syncs across tabs on this browser</span>
+        </div>
+
+        <!-- Option 1: Firebase Realtime Database -->
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-white flex items-center justify-between">
+            <span>Option A: Free Firebase Realtime DB (Live Real-time Sync)</span>
+            <span class="text-[10px] text-emerald-400 font-normal">Recommended</span>
+          </label>
+          <p class="text-[11px] text-slate-400">
+            Paste your Firebase config object or databaseURL to sync questions in real time across all student devices without redeploying:
+          </p>
+          <textarea id="firebaseConfigInput" rows="4" placeholder='{"apiKey":"AIza...","databaseURL":"https://your-app-default-rtdb.firebaseio.com"}'
+            class="editor-textarea w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono resize-none"></textarea>
+          
+          <div class="flex items-center justify-between pt-1">
+            <button onclick="saveFirebaseConfig()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold rounded-md text-xs transition">
+              <i class="fa-solid fa-plug mr-1"></i>Connect & Push All Questions
+            </button>
+            <button onclick="clearFirebaseConfig()" class="text-xs text-slate-500 hover:text-red-400">Disconnect</button>
+          </div>
+
+          <div class="text-[10px] text-slate-500 bg-slate-950 p-2.5 rounded border border-slate-800/60 space-y-1">
+            <p class="font-semibold text-slate-400">How to get a free Firebase URL in 1 minute:</p>
+            <p>1. Go to <a href="https://console.firebase.google.com" target="_blank" class="text-amber-400 underline">console.firebase.google.com</a> & click "Create a project".</p>
+            <p>2. Go to <strong>Build &gt; Realtime Database</strong> &gt; "Create Database" &gt; Select "Start in test mode".</p>
+            <p>3. Copy your database URL (e.g. <code class="text-slate-300">https://xyz-default-rtdb.firebaseio.com</code>) and paste it above!</p>
+          </div>
+        </div>
+
+        <!-- Option 2: Instant Export questions.json -->
+        <div class="pt-3 border-t border-slate-800/80 space-y-2">
+          <label class="block text-xs font-semibold text-white">Option B: Export questions.json (Zero Accounts Needed)</label>
+          <p class="text-[11px] text-slate-400">
+            Whenever you add or change questions, click <strong>"Download questions.json"</strong>, place it in your folder, and re-drop the folder to Netlify. All students will automatically load the new questions!
+          </p>
+          <button onclick="exportQuestionsJson()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-800/60 font-semibold rounded-lg text-xs transition flex items-center justify-center space-x-2">
+            <i class="fa-solid fa-file-arrow-down"></i>
+            <span>Download Updated questions.json</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // ======================= CREDENTIALS (change these!) =======================
+    // These are ONLY on this hidden admin page — not visible anywhere on student page
+    const ADMIN_CREDENTIALS = {
+      username: "instructor",
+      password: "chitkara@cat1"
+    };
+
+    const STORE_KEY = 'testpad_questions_v3';
+
+    // ======================= DEFAULT 10 CAT-1 QUESTIONS =======================
+    const defaultQuestions = [
+      {
+        id:"cat1-q1",srNo:1,title:"1. Automated Fuel Dispenser & Invoice Auditor",difficulty:"Easy",timeLimit:1000,memoryLimit:256,
+        catTopic:"Basic I/O & Arithmetic Operators",
+        description:`A smart highway petrol station utilizes an automated kiosk processor to bill dispensing vehicles. Given the litres of fuel dispensed, base price per litre, state VAT percentage, and a fixed environmental surcharge, compute:\n1. Base Fuel Cost = litres * pricePerLitre\n2. VAT Amount = Base Fuel Cost * (vatRate / 100.0)\n3. Total Invoice = Base Fuel Cost + VAT Amount + fixedSurcharge\n\nWrite a C program to read these values and print the computed base cost, VAT amount, and final total formatted to exactly two decimal places.`,
+        inputFormat:"Four space-separated floats: litres, pricePerLitre, vatRate, fixedSurcharge.",
+        outputFormat:"Base: <val> | VAT: <val> | Total: <val>",
+        constraints:"1.0 <= litres <= 500.0\n50.0 <= pricePerLitre <= 200.0\n0.0 <= vatRate <= 30.0\n0.0 <= fixedSurcharge <= 100.0",
+        sampleCases:[
+          {input:"40.0 96.50 18.0 15.00",expected:"Base: 3860.00 | VAT: 694.80 | Total: 4569.80",explanation:"Base = 40*96.5 = 3860; VAT = 3860*0.18 = 694.80; Total = 4569.80."},
+          {input:"12.5 104.20 12.0 5.00",expected:"Base: 1302.50 | VAT: 156.30 | Total: 1463.80",explanation:"Base = 1302.50; VAT = 156.30; Total = 1463.80."}
+        ],
+        hiddenCases:[
+          {input:"50.0 100.0 10.0 0.0",expected:"Base: 5000.00 | VAT: 500.00 | Total: 5500.00"},
+          {input:"1.0 95.0 5.0 2.50",expected:"Base: 95.00 | VAT: 4.75 | Total: 102.25"},
+          {input:"25.75 88.40 18.0 20.00",expected:"Base: 2276.30 | VAT: 409.73 | Total: 2706.03"},
+          {input:"100.0 105.50 0.0 10.00",expected:"Base: 10550.00 | VAT: 0.00 | Total: 10560.00"},
+          {input:"8.25 110.00 15.5 12.50",expected:"Base: 907.50 | VAT: 140.66 | Total: 1060.66"}
+        ],
+        templates:{
+          c:`// Q1: Automated Fuel Dispenser & Invoice Auditor\n// CAT-1 Syllabus: Basic I/O, Arithmetic Expressions\n#include <stdio.h>\n\nint main() {\n    float litres, pricePerLitre, vatRate, fixedSurcharge;\n    scanf("%f %f %f %f", &litres, &pricePerLitre, &vatRate, &fixedSurcharge);\n\n    float baseCost = litres * pricePerLitre;\n    float vatAmount = baseCost * (vatRate / 100.0f);\n    float totalInvoice = baseCost + vatAmount + fixedSurcharge;\n\n    printf("Base: %.2f | VAT: %.2f | Total: %.2f\\n", baseCost, vatAmount, totalInvoice);\n    return 0;\n}`
+        }
+      },
+      {id:"cat1-q2",srNo:2,title:"2. Banknote Denomination Dispenser",difficulty:"Easy",timeLimit:1000,memoryLimit:256,catTopic:"Integer Division (/) & Modulus (%)",description:`An automated teller counter must break down an exact cash withdrawal into the minimal count of standard Indian currency notes: ₹500, ₹200, ₹100, ₹50, ₹20, and ₹10.\n\nUsing only integer division (/) and modulus (%) operators without any loops, compute and display the quantity of each banknote required.`,inputFormat:"A single integer N (multiple of 10).",outputFormat:"500:<c500> 200:<c200> 100:<c100> 50:<c50> 20:<c20> 10:<c10>",constraints:"10 <= N <= 100000\nN % 10 == 0",sampleCases:[{input:"3870",expected:"500:7 200:1 100:1 50:1 20:1 10:0",explanation:"3870 = 7*500 + 1*200 + 1*100 + 1*50 + 1*20 + 0*10."},{input:"890",expected:"500:1 200:1 100:1 50:1 20:2 10:0",explanation:"890 = 1*500 + 1*200 + 1*100 + 1*50 + 2*20."}],hiddenCases:[{input:"500",expected:"500:1 200:0 100:0 50:0 20:0 10:0"},{input:"2360",expected:"500:4 200:1 100:1 50:1 20:0 10:1"},{input:"40",expected:"500:0 200:0 100:0 50:0 20:2 10:0"},{input:"1000",expected:"500:2 200:0 100:0 50:0 20:0 10:0"},{input:"1730",expected:"500:3 200:1 100:0 50:0 20:1 10:1"}],templates:{c:`// Q2: Banknote Denomination Dispenser\n#include <stdio.h>\nint main() {\n    int amount; scanf("%d",&amount);\n    int n500=amount/500; amount%=500; int n200=amount/200; amount%=200;\n    int n100=amount/100; amount%=100; int n50=amount/50; amount%=50;\n    int n20=amount/20; amount%=20; int n10=amount/10;\n    printf("500:%d 200:%d 100:%d 50:%d 20:%d 10:%d\\n",n500,n200,n100,n50,n20,n10);\n    return 0;\n}`}},
+      {id:"cat1-q3",srNo:3,title:"3. Drone Flight Telemetry & Equations of Motion",difficulty:"Easy",timeLimit:1000,memoryLimit:256,catTopic:"math.h & Kinematic Equations",description:`A payload delivery drone launches with initial velocity u (m/s) and accelerates at constant rate a (m/s²) for t seconds.\n\nUsing kinematic equations:\n  1. Final Velocity: v = u + a * t\n  2. Total Distance: s = u * t + 0.5 * a * t²\n\nCompute and print the final velocity and total displacement to 2 decimal places.`,inputFormat:"Three space-separated floats: u, a, and t.",outputFormat:"Velocity: <v> m/s | Distance: <s> m",constraints:"0.0 <= u <= 100.0\n-10.0 <= a <= 25.0\n0.0 <= t <= 60.0",sampleCases:[{input:"5.0 2.5 10.0",expected:"Velocity: 30.00 m/s | Distance: 175.00 m",explanation:"v = 5 + 2.5*10 = 30; s = 5*10 + 0.5*2.5*100 = 175."},{input:"0.0 9.8 4.0",expected:"Velocity: 39.20 m/s | Distance: 78.40 m",explanation:"v = 39.2; s = 0.5*9.8*16 = 78.4."}],hiddenCases:[{input:"12.5 0.0 15.0",expected:"Velocity: 12.50 m/s | Distance: 187.50 m"},{input:"20.0 -2.0 5.0",expected:"Velocity: 10.00 m/s | Distance: 75.00 m"},{input:"3.2 1.4 6.5",expected:"Velocity: 12.30 m/s | Distance: 50.38 m"},{input:"0.0 3.0 12.0",expected:"Velocity: 36.00 m/s | Distance: 216.00 m"},{input:"15.5 4.5 8.0",expected:"Velocity: 51.50 m/s | Distance: 268.00 m"}],templates:{c:`// Q3: Drone Telemetry — Equations of Motion\n#include <stdio.h>\nint main() {\n    float u,a,t; scanf("%f %f %f",&u,&a,&t);\n    float v=u+a*t, s=u*t+0.5f*a*t*t;\n    printf("Velocity: %.2f m/s | Distance: %.2f m\\n",v,s);\n    return 0;\n}`}},
+      {id:"cat1-q4",srNo:4,title:"4. Green Energy Dual-Tariff Meter",difficulty:"Medium",timeLimit:1000,memoryLimit:256,catTopic:"Conditional / Ternary Operator (?:)",description:`A smart solar grid charges electricity using tiered pricing — evaluated strictly through the ternary operator (?:) without if-else:\n- First 100 units: ₹3.00/unit\n- Units beyond 100: ₹5.50/unit (excess portion only)\n- If solar active (solarActive == 1): flat ₹50 green rebate (net cannot drop below ₹0.00).\n\nCompute the net payable electricity bill to 2 decimal places.`,inputFormat:"Two integers: units and solarActive (0 or 1).",outputFormat:"Bill: <amount>",constraints:"0 <= units <= 1000\nsolarActive ∈ {0, 1}",sampleCases:[{input:"160 1",expected:"Bill: 580.00",explanation:"100*3=300, 60*5.5=330, Gross=630, Rebate=-50, Net=580."},{input:"80 0",expected:"Bill: 240.00",explanation:"80*3=240, No rebate."}],hiddenCases:[{input:"100 0",expected:"Bill: 300.00"},{input:"100 1",expected:"Bill: 250.00"},{input:"200 0",expected:"Bill: 850.00"},{input:"10 1",expected:"Bill: 0.00"},{input:"250 1",expected:"Bill: 1075.00"}],templates:{c:`// Q4: Green Energy Dual-Tariff Meter\n#include <stdio.h>\nint main() {\n    int units,sol; scanf("%d %d",&units,&sol);\n    float gross=(units<=100)?(units*3.0f):(300.0f+(units-100)*5.5f);\n    float net=(sol==1)?(gross-50.0f):gross;\n    net=(net<0.0f)?0.0f:net;\n    printf("Bill: %.2f\\n",net);\n    return 0;\n}`}},
+      {id:"cat1-q5",srNo:5,title:"5. Deep-Space Life Support Countdown Parser",difficulty:"Easy",timeLimit:1000,memoryLimit:256,catTopic:"Integer Arithmetic & Formatted I/O (%02d)",description:`An orbital space station transponder transmits remaining oxygen supply time as a single integer in total seconds. Ground control must parse this into:\n\n  Days : Hours : Minutes : Seconds\n\nUsing only arithmetic operators, display with 2-digit zero-padding (%02d).\n- 1 day = 86400 seconds\n- 1 hour = 3600 seconds\n- 1 minute = 60 seconds`,inputFormat:"A single non-negative integer: total seconds.",outputFormat:"<DD>:<HH>:<MM>:<SS>",constraints:"0 <= totalSeconds <= 2000000",sampleCases:[{input:"190845",expected:"02:05:00:45",explanation:"2 days + 5 hrs + 0 mins + 45 secs."},{input:"3665",expected:"00:01:01:05",explanation:"0 days + 1 hr + 1 min + 5 secs."}],hiddenCases:[{input:"86400",expected:"01:00:00:00"},{input:"59",expected:"00:00:00:59"},{input:"3599",expected:"00:00:59:59"},{input:"1000000",expected:"11:13:46:40"},{input:"0",expected:"00:00:00:00"}],templates:{c:`// Q5: Deep-Space Countdown Parser\n#include <stdio.h>\nint main() {\n    int s; scanf("%d",&s);\n    int d=s/86400; s%=86400; int h=s/3600; s%=3600; int m=s/60; s%=60;\n    printf("%02d:%02d:%02d:%02d\\n",d,h,m,s);\n    return 0;\n}`}},
+      {id:"cat1-q6",srNo:6,title:"6. Civil Guy-Wire Tension & Diagonal Calculator",difficulty:"Medium",timeLimit:1000,memoryLimit:256,catTopic:"math.h — sqrt(), compound formulas",description:`Civil engineers anchoring a tower measure horizontal span b, vertical height p, wind coefficient a, and soil load c.\n\nUsing <math.h>:\n  1. Cable Length: H = sqrt(b² + p²)\n  2. Anchor Tension: T = 2*a + sqrt(b) + 9*c\n\nOutput H and T to 2 decimal places.`,inputFormat:"Four space-separated floats: a, b, c, p.",outputFormat:"Cable: <H> m | Tension: <T> kN",constraints:"0.0 <= a <= 50.0\n1.0 <= b <= 200.0\n0.0 <= c <= 20.0\n1.0 <= p <= 200.0",sampleCases:[{input:"4.5 16.0 2.0 12.0",expected:"Cable: 20.00 m | Tension: 31.00 kN",explanation:"H=sqrt(256+144)=20; T=9+4+18=31."},{input:"2.0 9.0 1.5 12.0",expected:"Cable: 15.00 m | Tension: 20.50 kN",explanation:"H=15; T=4+3+13.5=20.5."}],hiddenCases:[{input:"1.0 4.0 0.5 3.0",expected:"Cable: 5.00 m | Tension: 8.50 kN"},{input:"5.0 25.0 3.0 60.0",expected:"Cable: 65.00 m | Tension: 42.00 kN"},{input:"0.0 36.0 2.0 48.0",expected:"Cable: 60.00 m | Tension: 24.00 kN"},{input:"3.5 49.0 1.2 24.0",expected:"Cable: 54.56 m | Tension: 24.80 kN"},{input:"6.0 64.0 4.0 36.0",expected:"Cable: 73.43 m | Tension: 56.00 kN"}],templates:{c:`// Q6: Civil Guy-Wire Tension Calculator\n#include <stdio.h>\n#include <math.h>\nint main() {\n    float a,b,c,p; scanf("%f %f %f %f",&a,&b,&c,&p);\n    float H=sqrtf(b*b+p*p), T=2.0f*a+sqrtf(b)+9.0f*c;\n    printf("Cable: %.2f m | Tension: %.2f kN\\n",H,T);\n    return 0;\n}`}},
+      {id:"cat1-q7",srNo:7,title:"7. ECU 8-Bit Fault Register & Diagnostic Masker",difficulty:"Medium",timeLimit:1000,memoryLimit:256,catTopic:"Bitwise Operators (&, |, ^, <<, >>)",description:`An automotive ECU encodes sensor alerts into an 8-bit register.\n\nGiven status register and bit index k:\n1. Test bit k — print ACTIVE if set, NORMAL if clear. Use bitwise AND (&) with (1 << k).\n2. Toggle bit k using XOR (^) with (1 << k). Print new decimal register value.`,inputFormat:"Two integers: status (0-255) and k (0-7).",outputFormat:"Sensor <k>: <ACTIVE/NORMAL> | New Register: <newVal>",constraints:"0 <= status <= 255\n0 <= k <= 7",sampleCases:[{input:"11 2",expected:"Sensor 2: NORMAL | New Register: 15",explanation:"11=00001011. Bit 2=0. Toggle → 00001111=15."},{input:"7 0",expected:"Sensor 0: ACTIVE | New Register: 6",explanation:"7=00000111. Bit 0=1. Toggle → 00000110=6."}],hiddenCases:[{input:"15 3",expected:"Sensor 3: ACTIVE | New Register: 7"},{input:"0 1",expected:"Sensor 1: NORMAL | New Register: 2"},{input:"255 7",expected:"Sensor 7: ACTIVE | New Register: 127"},{input:"64 6",expected:"Sensor 6: ACTIVE | New Register: 0"},{input:"32 0",expected:"Sensor 0: NORMAL | New Register: 33"}],templates:{c:`// Q7: ECU 8-Bit Fault Register\n#include <stdio.h>\nint main() {\n    int s,k; scanf("%d %d",&s,&k);\n    int mask=1<<k, isSet=(s&mask)!=0, newS=s^mask;\n    printf("Sensor %d: %s | New Register: %d\\n",k,isSet?"ACTIVE":"NORMAL",newS);\n    return 0;\n}`}},
+      {id:"cat1-q8",srNo:8,title:"8. Nuclear Core 3-Probe Temperature Arbiter",difficulty:"Medium",timeLimit:1000,memoryLimit:256,catTopic:"Nested Ternary Operators & Extremum",description:`A nuclear reactor monitors core temperature using 3 sensors: T1, T2, T3.\n\nWithout loops or if-else:\n1. Find Maximum using nested ternary.\n2. Find Minimum using nested ternary.\n3. Compute Spread = Max - Min.\n4. Spread > 5.0 → STATUS: SENSOR_FAULT; else → STATUS: STABLE.\n\nAll floats formatted to 2 decimal places.`,inputFormat:"Three space-separated floats: T1, T2, T3.",outputFormat:"Max: <max> | Min: <min> | Spread: <diff> | STATUS: <status>",constraints:"0.0 <= T1, T2, T3 <= 1500.0",sampleCases:[{input:"98.5 102.0 99.0",expected:"Max: 102.00 | Min: 98.50 | Spread: 3.50 | STATUS: STABLE",explanation:"Spread=3.50 ≤ 5.0."},{input:"95.0 101.5 98.0",expected:"Max: 101.50 | Min: 95.00 | Spread: 6.50 | STATUS: SENSOR_FAULT",explanation:"Spread=6.50 > 5.0."}],hiddenCases:[{input:"100.0 100.0 100.0",expected:"Max: 100.00 | Min: 100.00 | Spread: 0.00 | STATUS: STABLE"},{input:"88.0 94.0 91.0",expected:"Max: 94.00 | Min: 88.00 | Spread: 6.00 | STATUS: SENSOR_FAULT"},{input:"105.2 101.1 103.4",expected:"Max: 105.20 | Min: 101.10 | Spread: 4.10 | STATUS: STABLE"},{input:"75.0 82.5 77.0",expected:"Max: 82.50 | Min: 75.00 | Spread: 7.50 | STATUS: SENSOR_FAULT"},{input:"50.0 54.9 52.0",expected:"Max: 54.90 | Min: 50.00 | Spread: 4.90 | STATUS: STABLE"}],templates:{c:`// Q8: Nuclear Core Temperature Arbiter\n#include <stdio.h>\nint main() {\n    float T1,T2,T3; scanf("%f %f %f",&T1,&T2,&T3);\n    float mx=(T1>T2)?((T1>T3)?T1:T3):((T2>T3)?T2:T3);\n    float mn=(T1<T2)?((T1<T3)?T1:T3):((T2<T3)?T2:T3);\n    float sp=mx-mn;\n    printf("Max: %.2f | Min: %.2f | Spread: %.2f | STATUS: %s\\n",mx,mn,sp,(sp>5.0f)?"SENSOR_FAULT":"STABLE");\n    return 0;\n}`}},
+      {id:"cat1-q9",srNo:9,title:"9. Secure Terminal Case Inverter & ASCII Checksum",difficulty:"Easy",timeLimit:1000,memoryLimit:256,catTopic:"char Type, ASCII Arithmetic & Type Casting",description:`A security card scanner processes a 3-character badge code (c1, c2, c3) and salt:\n\n1. Invert case of each alphabetic char:\n   - Uppercase → lowercase (add 32)\n   - Lowercase → uppercase (subtract 32)\n   - Non-alphabetic: unchanged\n2. Checksum = ((int)c1 + (int)c2 + (int)c3) * salt  (using original values).\n\nPrint transformed chars and checksum.`,inputFormat:"Three characters followed by integer salt (space-separated).",outputFormat:"Transformed: <c1> <c2> <c3> | Checksum: <val>",constraints:"c1, c2, c3 are printable ASCII characters.\n1 <= salt <= 100",sampleCases:[{input:"a B ! 2",expected:"Transformed: A b ! | Checksum: 392",explanation:"(97+66+33)*2=196*2=392."},{input:"X y Z 5",expected:"Transformed: x Y z | Checksum: 1495",explanation:"(88+121+90)*5=299*5=1495."}],hiddenCases:[{input:"A B C 1",expected:"Transformed: a b c | Checksum: 198"},{input:"x y z 2",expected:"Transformed: X Y Z | Checksum: 747"},{input:"1 2 3 4",expected:"Transformed: 1 2 3 | Checksum: 600"},{input:"M n O 3",expected:"Transformed: m N o | Checksum: 864"},{input:"P # q 10",expected:"Transformed: p # Q | Checksum: 2280"}],templates:{c:`// Q9: Secure Terminal Case Inverter\n#include <stdio.h>\nint main() {\n    char c1,c2,c3; int salt;\n    scanf(" %c %c %c %d",&c1,&c2,&c3,&salt);\n    int checksum=((int)c1+(int)c2+(int)c3)*salt;\n    char t1=(c1>='A'&&c1<='Z')?(c1+32):((c1>='a'&&c1<='z')?(c1-32):c1);\n    char t2=(c2>='A'&&c2<='Z')?(c2+32):((c2>='a'&&c2<='z')?(c2-32):c2);\n    char t3=(c3>='A'&&c3<='Z')?(c3+32):((c3>='a'&&c3<='z')?(c3-32):c3);\n    printf("Transformed: %c %c %c | Checksum: %d\\n",t1,t2,t3,checksum);\n    return 0;\n}`}},
+      {id:"cat1-q10",srNo:10,title:"10. Air-Cargo Volumetric Weight & Sizeof Telemetry",difficulty:"Easy",timeLimit:1000,memoryLimit:256,catTopic:"sizeof Operator & #define Macro",description:`An airport freight scanner computes billable weight of a parcel (L, W, H in cm, weight M in kg):\n\n1. Volumetric Weight = (L * W * H) / 5000.0  (using #define macro)\n2. Billable Weight = max(Volumetric, M)  (using ternary operator)\n3. Architecture Telemetry: Report sizeof(short), sizeof(int), sizeof(double) in format "<s>B-<i>B-<d>B".\n\nOutput all values to 2 decimal places.`,inputFormat:"Four space-separated floats: L, W, H, M.",outputFormat:"Volumetric: <vol> kg | Billable: <billable> kg | Telemetry: <sB>-<iB>-<dB>B",constraints:"1.0 <= L, W, H <= 300.0\n0.1 <= M <= 500.0",sampleCases:[{input:"50.0 40.0 30.0 10.5",expected:"Volumetric: 12.00 kg | Billable: 12.00 kg | Telemetry: 2B-4B-8B",explanation:"Vol=12; Billable=max(12,10.5)=12."},{input:"20.0 15.0 10.0 5.0",expected:"Volumetric: 0.60 kg | Billable: 5.00 kg | Telemetry: 2B-4B-8B",explanation:"Vol=0.60; Billable=5."}],hiddenCases:[{input:"100.0 50.0 50.0 45.0",expected:"Volumetric: 50.00 kg | Billable: 50.00 kg | Telemetry: 2B-4B-8B"},{input:"10.0 10.0 10.0 1.0",expected:"Volumetric: 0.20 kg | Billable: 1.00 kg | Telemetry: 2B-4B-8B"},{input:"60.0 60.0 60.0 40.0",expected:"Volumetric: 43.20 kg | Billable: 43.20 kg | Telemetry: 2B-4B-8B"},{input:"80.0 30.0 25.0 15.0",expected:"Volumetric: 12.00 kg | Billable: 15.00 kg | Telemetry: 2B-4B-8B"},{input:"25.0 20.0 10.0 0.8",expected:"Volumetric: 1.00 kg | Billable: 1.00 kg | Telemetry: 2B-4B-8B"}],templates:{c:`// Q10: Air-Cargo Volumetric Weight & sizeof Telemetry\n#include <stdio.h>\n#define DIVISOR 5000.0f\nint main() {\n    float L,W,H,M; scanf("%f %f %f %f",&L,&W,&H,&M);\n    float v=(L*W*H)/DIVISOR, b=(v>M)?v:M;\n    printf("Volumetric: %.2f kg | Billable: %.2f kg | Telemetry: %zuB-%zuB-%zuB\\n",v,b,sizeof(short),sizeof(int),sizeof(double));\n    return 0;\n}`}}
+    ];
+
+    // ======================= MULTI-SOURCE SYNC & STORE =======================
+    const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('testpad_channel') : null;
+    let questionsStore = [];
+    let isCloudConnected = false;
+
+    function initFirebaseIfAvailable() {
+      const fbConfigStr = localStorage.getItem('testpad_firebase_config');
+      if (fbConfigStr && typeof firebase !== 'undefined') {
+        try {
+          const cfg = JSON.parse(fbConfigStr);
+          if (!firebase.apps.length) firebase.initializeApp(cfg);
+          isCloudConnected = true;
+          updateCloudUI(true);
+          // Subscribe to cloud updates
+          firebase.database().ref('testpad_questions').on('value', (snap) => {
+            const data = snap.val();
+            if (data && Array.isArray(data) && data.length > 0) {
+              questionsStore = data;
+              localStorage.setItem(STORE_KEY, JSON.stringify(questionsStore));
+              renderQuestionList();
+            }
+          });
+        } catch(e) {
+          console.warn("Firebase init error:", e);
+          isCloudConnected = false;
+          updateCloudUI(false);
+        }
+      } else {
+        isCloudConnected = false;
+        updateCloudUI(false);
+      }
+    }
+
+    function updateCloudUI(connected) {
+      const dot = document.getElementById('cloudStatusDot');
+      const mDot = document.getElementById('cloudModalDot');
+      const mTxt = document.getElementById('cloudModalStatusText');
+      const mSub = document.getElementById('cloudSyncSubtext');
+      if (dot) dot.className = connected ? "w-2 h-2 rounded-full bg-emerald-400 animate-pulse" : "w-2 h-2 rounded-full bg-yellow-500";
+      if (mDot) mDot.className = connected ? "w-2.5 h-2.5 rounded-full bg-emerald-400" : "w-2.5 h-2.5 rounded-full bg-yellow-500";
+      if (mTxt) mTxt.innerText = connected ? "Live Cloud Connected (Firebase)" : "Local Storage Mode";
+      if (mSub) mSub.innerText = connected ? "Changes sync live to all student devices" : "Syncs across tabs on this browser";
+    }
+
+    function openCloudModal() {
+      document.getElementById('cloudModal').classList.remove('hidden');
+      const cfg = localStorage.getItem('testpad_firebase_config') || '';
+      document.getElementById('firebaseConfigInput').value = cfg;
+    }
+
+    function closeCloudModal() {
+      document.getElementById('cloudModal').classList.add('hidden');
+    }
+
+    function saveFirebaseConfig() {
+      const input = document.getElementById('firebaseConfigInput').value.trim();
+      if (!input) {
+        showToast("Please enter a Firebase config object or databaseURL.", "error");
+        return;
+      }
+      try {
+        let cfg;
+        if (input.startsWith('http')) {
+          cfg = { databaseURL: input };
+        } else {
+          cfg = JSON.parse(input);
+        }
+        localStorage.setItem('testpad_firebase_config', JSON.stringify(cfg));
+        initFirebaseIfAvailable();
+        // Push current questions to cloud
+        if (typeof firebase !== 'undefined' && firebase.apps.length) {
+          firebase.database().ref('testpad_questions').set(questionsStore);
+          showToast("Connected to Firebase! All questions pushed to Cloud.", "success");
+        } else {
+          showToast("Firebase config saved.", "success");
+        }
+        closeCloudModal();
+      } catch(err) {
+        showToast("Invalid JSON format in Firebase config.", "error");
+      }
+    }
+
+    function clearFirebaseConfig() {
+      localStorage.removeItem('testpad_firebase_config');
+      isCloudConnected = false;
+      updateCloudUI(false);
+      document.getElementById('firebaseConfigInput').value = '';
+      showToast("Cloud sync disconnected.", "info");
+    }
+
+    function exportQuestionsJson() {
+      const jsonStr = JSON.stringify(questionsStore, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'questions.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("Downloaded questions.json! Replace it in your folder for Netlify.", "success");
+    }
+
+    function loadStore() {
+      questionsStore = JSON.parse(localStorage.getItem(STORE_KEY)) || defaultQuestions;
+      initFirebaseIfAvailable();
+    }
+
+    function saveStore() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(questionsStore));
+      // Broadcast to student tabs in real time
+      if (syncChannel) {
+        syncChannel.postMessage({ type: 'QUESTIONS_UPDATED', questions: questionsStore });
+      }
+      // Push to Firebase cloud database if active
+      if (isCloudConnected && typeof firebase !== 'undefined' && firebase.apps.length) {
+        firebase.database().ref('testpad_questions').set(questionsStore);
+      }
+    }
+
+    function ensureDefaults() {
+      if (!localStorage.getItem(STORE_KEY)) {
+        localStorage.setItem(STORE_KEY, JSON.stringify(defaultQuestions));
+      }
+    }
+
+    // ======================= TEMP FORM STATE =======================
+    let tempSample = [];
+    let tempHidden = [];
+
+    // ======================= AUTH =======================
+    function togglePassVis() {
+      const inp = document.getElementById('adminPass');
+      const eye = document.getElementById('passEye');
+      if (inp.type === 'password') { inp.type = 'text'; eye.className = 'fa-solid fa-eye-slash'; }
+      else { inp.type = 'password'; eye.className = 'fa-solid fa-eye'; }
+    }
+
+    function adminLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('adminUser').value.trim();
+      const p = document.getElementById('adminPass').value.trim();
+      if (u === ADMIN_CREDENTIALS.username && p === ADMIN_CREDENTIALS.password) {
+        sessionStorage.setItem('admin_auth', 'true');
+        sessionStorage.setItem('admin_name', u);
+        document.getElementById('adminLoginView').classList.add('hidden');
+        document.getElementById('adminStudioView').classList.remove('hidden');
+        document.getElementById('adminStudioView').classList.add('flex');
+        document.getElementById('adminWelcome').innerText = `Logged in as: ${u}`;
+        ensureDefaults();
+        loadStore();
+        renderQuestionList();
+        resetAdminForm();
+        showToast(`Welcome, Instructor ${u}!`, "success");
+      } else {
+        document.getElementById('loginError').classList.remove('hidden');
+        document.getElementById('adminPass').value = '';
+        setTimeout(() => document.getElementById('loginError').classList.add('hidden'), 4000);
+      }
+    }
+
+    function adminLogout() {
+      sessionStorage.clear();
+      document.getElementById('adminStudioView').classList.add('hidden');
+      document.getElementById('adminStudioView').classList.remove('flex');
+      document.getElementById('adminLoginView').classList.remove('hidden');
+      document.getElementById('adminUser').value = '';
+      document.getElementById('adminPass').value = '';
+      showToast("Signed out from Admin Studio.", "info");
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (sessionStorage.getItem('admin_auth') === 'true') {
+        document.getElementById('adminLoginView').classList.add('hidden');
+        document.getElementById('adminStudioView').classList.remove('hidden');
+        document.getElementById('adminStudioView').classList.add('flex');
+        document.getElementById('adminWelcome').innerText = `Logged in as: ${sessionStorage.getItem('admin_name')||'admin'}`;
+        ensureDefaults();
+        loadStore();
+        renderQuestionList();
+        resetAdminForm();
+      }
+    });
+
+    // ======================= QUESTION LIST =======================
+    function renderQuestionList(filter = '') {
+      const container = document.getElementById('adminQuestionsList');
+      const badge = document.getElementById('questionCount');
+      const list = filter
+        ? questionsStore.filter(q => q.title.toLowerCase().includes(filter.toLowerCase()))
+        : questionsStore;
+
+      badge.innerText = questionsStore.length;
+      container.innerHTML = '';
+
+      list.forEach(q => {
+        const item = document.createElement('div');
+        const diffCls = q.difficulty==='Easy'?'text-emerald-400':q.difficulty==='Medium'?'text-amber-400':'text-red-400';
+        item.className = "p-3 bg-slate-950 border border-slate-800 rounded-lg hover:border-slate-700 transition";
+        item.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="overflow-hidden pr-2 flex-1">
+              <h4 class="text-xs font-bold text-slate-200 truncate">${q.title}</h4>
+              <div class="flex items-center space-x-2 text-[10px] text-slate-500 mt-0.5">
+                <span class="${diffCls} font-semibold">${q.difficulty}</span>
+                <span>•</span>
+                <span>${(q.sampleCases||[]).length} Sample</span>
+                <span>•</span>
+                <span>${(q.hiddenCases||[]).length} Hidden</span>
+              </div>
+            </div>
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <button onclick="editQuestion('${q.id}')" title="Edit" class="text-slate-500 hover:text-amber-400 p-1 text-xs"><i class="fa-solid fa-pen-to-square"></i></button>
+              <button onclick="deleteQuestion('${q.id}')" title="Delete" class="text-slate-500 hover:text-red-400 p-1 text-xs"><i class="fa-regular fa-trash-can"></i></button>
+            </div>
+          </div>`;
+        container.appendChild(item);
+      });
+
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-600 text-center py-4">No problems found.</p>`;
+      }
+    }
+
+    function filterQuestions() {
+      renderQuestionList(document.getElementById('searchQ').value);
+    }
+
+    function deleteQuestion(id) {
+      if (questionsStore.length <= 1) { showToast("Cannot delete the only problem.", "error"); return; }
+      if (!confirm("Delete this problem? Students will no longer see it.")) return;
+      questionsStore = questionsStore.filter(q => q.id !== id);
+      questionsStore.forEach((q, i) => q.srNo = i + 1);
+      saveStore();
+      renderQuestionList();
+      showToast("Problem deleted.", "info");
+    }
+
+    function editQuestion(id) {
+      const q = questionsStore.find(x => x.id === id);
+      if (!q) return;
+      document.getElementById('editingId').value = q.id;
+      document.getElementById('formHeading').innerText = `Edit Problem: ${q.title}`;
+      document.getElementById('editingBadge').classList.remove('hidden');
+      document.getElementById('saveBtn').innerText = 'Update Problem';
+      document.getElementById('formTitle').value = q.title.replace(/^\d+\.\s+/, '');
+      document.getElementById('formDifficulty').value = q.difficulty;
+      document.getElementById('formTimeLimit').value = q.timeLimit;
+      document.getElementById('formMemoryLimit').value = q.memoryLimit;
+      document.getElementById('formCatTopic').value = q.catTopic || '';
+      document.getElementById('formDescription').value = q.description;
+      document.getElementById('formInputFormat').value = q.inputFormat || '';
+      document.getElementById('formOutputFormat').value = q.outputFormat || '';
+      document.getElementById('formConstraints').value = q.constraints;
+      document.getElementById('formTemplateC').value = (q.templates && q.templates.c) || '';
+      tempSample = JSON.parse(JSON.stringify(q.sampleCases || []));
+      tempHidden = JSON.parse(JSON.stringify(q.hiddenCases || []));
+      renderSampleInputs();
+      renderHiddenInputs();
+      window.scrollTo(0, 0);
+      document.querySelector('main').scrollTo(0, 0);
+      showToast(`Editing: ${q.title}`, "info");
+    }
+
+    // ======================= FORM =======================
+    function resetAdminForm() {
+      document.getElementById('editingId').value = '';
+      document.getElementById('formHeading').innerText = 'Create New CAT-1 Problem';
+      document.getElementById('editingBadge').classList.add('hidden');
+      document.getElementById('saveBtn').innerText = 'Publish Problem';
+      document.getElementById('problemCreationForm').reset();
+      tempSample = [{ input: '', expected: '', explanation: '' }];
+      tempHidden = [{ input: '', expected: '' }, { input: '', expected: '' }];
+      renderSampleInputs();
+      renderHiddenInputs();
+    }
+
+    function saveProblem(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editingId').value;
+      const title = document.getElementById('formTitle').value.trim();
+      const difficulty = document.getElementById('formDifficulty').value;
+      const timeLimit = parseInt(document.getElementById('formTimeLimit').value) || 1000;
+      const memoryLimit = parseInt(document.getElementById('formMemoryLimit').value) || 256;
+      const catTopic = document.getElementById('formCatTopic').value.trim();
+      const description = document.getElementById('formDescription').value.trim();
+      const inputFormat = document.getElementById('formInputFormat').value.trim();
+      const outputFormat = document.getElementById('formOutputFormat').value.trim();
+      const constraints = document.getElementById('formConstraints').value.trim();
+      const templateC = document.getElementById('formTemplateC').value.trim();
+
+      const validSamples = tempSample.filter(c => c.input && c.expected);
+      const validHidden = tempHidden.filter(c => c.input && c.expected);
+
+      if (validSamples.length === 0) { showToast("Add at least 1 sample test case.", "error"); return; }
+      if (validHidden.length === 0) { showToast("Add at least 1 hidden test case.", "error"); return; }
+
+      if (editId) {
+        // Update existing
+        const idx = questionsStore.findIndex(q => q.id === editId);
+        if (idx !== -1) {
+          const q = questionsStore[idx];
+          q.title = `${q.srNo}. ${title}`;
+          q.difficulty = difficulty;
+          q.timeLimit = timeLimit;
+          q.memoryLimit = memoryLimit;
+          q.catTopic = catTopic;
+          q.description = description;
+          q.inputFormat = inputFormat;
+          q.outputFormat = outputFormat;
+          q.constraints = constraints || "No special constraints.";
+          q.sampleCases = validSamples;
+          q.hiddenCases = validHidden;
+          if (templateC) q.templates = { ...q.templates, c: templateC };
+          showToast(`Problem "${title}" updated!`, "success");
+        }
+      } else {
+        // New problem
+        const srNo = questionsStore.length + 1;
+        const newQ = {
+          id: "cat1-q" + Date.now(),
+          srNo,
+          title: `${srNo}. ${title}`,
+          difficulty, timeLimit, memoryLimit, catTopic,
+          description, inputFormat, outputFormat,
+          constraints: constraints || "Standard CAT-1 inputs.",
+          sampleCases: validSamples,
+          hiddenCases: validHidden,
+          templates: {
+            c: templateC || `// Solution for: ${title}\n#include <stdio.h>\n\nint main() {\n    // Write your C code here\n    printf("Output\\n");\n    return 0;\n}`,
+            cpp: `// Solution for: ${title}\n#include <iostream>\nusing namespace std;\nint main() {\n    cout << "Output" << endl;\n    return 0;\n}`,
+            python: `# Solution for: ${title}\nprint("Output")`
+          }
+        };
+        questionsStore.push(newQ);
+        showToast(`Problem "${title}" published live!`, "success");
+      }
+
+      saveStore();
+      renderQuestionList();
+      resetAdminForm();
+    }
+
+    // Sample cases
+    function addSampleRow() { tempSample.push({ input:'', expected:'', explanation:'' }); renderSampleInputs(); }
+    function removeSampleRow(i) {
+      if (tempSample.length <= 1) { showToast("At least 1 sample case required.", "error"); return; }
+      tempSample.splice(i, 1); renderSampleInputs();
+    }
+    function renderSampleInputs() {
+      const c = document.getElementById('sampleCasesInputsList');
+      c.innerHTML = '';
+      tempSample.forEach((sc, i) => {
+        const row = document.createElement('div');
+        row.className = "p-3 bg-slate-950 rounded-lg border border-slate-800 space-y-2";
+        row.innerHTML = `
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-400">
+            <span>Sample Case #${i+1}</span>
+            <button type="button" onclick="removeSampleRow(${i})" class="text-slate-500 hover:text-red-400 text-xs"><i class="fa-solid fa-trash-can mr-1"></i>Remove</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <span class="text-[10px] text-slate-500 block mb-0.5 font-mono">Input:</span>
+              <input type="text" value="${(sc.input||'').replace(/"/g,'&quot;')}" onchange="tempSample[${i}].input=this.value" placeholder="40.0 96.50 18.0 15.00"
+                class="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs font-mono text-slate-200 outline-none focus:border-emerald-500">
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-500 block mb-0.5 font-mono">Expected Output:</span>
+              <input type="text" value="${(sc.expected||'').replace(/"/g,'&quot;')}" onchange="tempSample[${i}].expected=this.value" placeholder="Base: 3860.00 | VAT: 694.80 | Total: 4569.80"
+                class="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs font-mono text-emerald-400 outline-none focus:border-emerald-500">
+            </div>
+          </div>
+          <div>
+            <span class="text-[10px] text-slate-500 block mb-0.5 font-mono">Explanation (optional):</span>
+            <input type="text" value="${(sc.explanation||'').replace(/"/g,'&quot;')}" onchange="tempSample[${i}].explanation=this.value" placeholder="Step-by-step explanation for student..."
+              class="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs text-slate-300 outline-none focus:border-emerald-500">
+          </div>`;
+        c.appendChild(row);
+      });
+    }
+
+    // Hidden cases
+    function addHiddenRow() { tempHidden.push({ input:'', expected:'' }); renderHiddenInputs(); }
+    function removeHiddenRow(i) {
+      if (tempHidden.length <= 1) { showToast("At least 1 hidden case required.", "error"); return; }
+      tempHidden.splice(i, 1); renderHiddenInputs();
+    }
+    function renderHiddenInputs() {
+      const c = document.getElementById('hiddenCasesInputsList');
+      c.innerHTML = '';
+      tempHidden.forEach((hc, i) => {
+        const row = document.createElement('div');
+        row.className = "p-3 bg-slate-950 rounded-lg border border-slate-800 space-y-2";
+        row.innerHTML = `
+          <div class="flex items-center justify-between text-xs font-semibold text-slate-400">
+            <span>Hidden Case #${i+1} <span class="text-amber-500 text-[10px]">(confidential — students see PASSED/FAILED only)</span></span>
+            <button type="button" onclick="removeHiddenRow(${i})" class="text-slate-500 hover:text-red-400 text-xs"><i class="fa-solid fa-trash-can mr-1"></i>Remove</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <span class="text-[10px] text-slate-500 block mb-0.5 font-mono">Confidential Input:</span>
+              <input type="text" value="${(hc.input||'').replace(/"/g,'&quot;')}" onchange="tempHidden[${i}].input=this.value" placeholder="e.g. 100 5"
+                class="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs font-mono text-slate-200 outline-none focus:border-amber-500">
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-500 block mb-0.5 font-mono">Expected Judge Output:</span>
+              <input type="text" value="${(hc.expected||'').replace(/"/g,'&quot;')}" onchange="tempHidden[${i}].expected=this.value" placeholder="e.g. Result: 150.00"
+                class="w-full bg-slate-900 border border-slate-800 rounded p-1.5 text-xs font-mono text-amber-400 outline-none focus:border-amber-500">
+            </div>
+          </div>`;
+        c.appendChild(row);
+      });
+    }
+
+    // ======================= TOAST =======================
+    function showToast(msg, type="info") {
+      const t=document.getElementById('toast'), ic=document.getElementById('toastIcon'), ms=document.getElementById('toastMsg');
+      ms.innerText=msg;
+      ic.className = type==="success"?"fa-solid fa-circle-check text-emerald-400 text-base":type==="error"?"fa-solid fa-triangle-exclamation text-rose-400 text-base":"fa-solid fa-circle-info text-blue-400 text-base";
+      t.classList.remove('-translate-y-28','opacity-0'); t.classList.add('translate-y-0','opacity-100');
+      setTimeout(()=>{ t.classList.add('-translate-y-28','opacity-0'); t.classList.remove('translate-y-0','opacity-100'); }, 3000);
+    }
+  </script>
+</body>
+</html>
