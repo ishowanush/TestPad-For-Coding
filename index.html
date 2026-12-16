@@ -440,8 +440,10 @@
             </div>
           </div>
           <div class="flex-1 relative flex overflow-hidden">
-            <textarea id="codeEditor" spellcheck="false"
-              class="editor-textarea w-full h-full p-4 bg-transparent text-slate-200 text-xs sm:text-sm outline-none resize-none leading-relaxed border-none font-mono"></textarea>
+            <div id="lineNumbers" aria-hidden="true"
+              class="editor-textarea select-none py-4 pl-3 pr-2.5 text-right text-slate-600 bg-slate-900/40 border-r border-slate-800/80 text-xs sm:text-sm leading-relaxed font-mono overflow-hidden shrink-0 min-w-[3rem]">1</div>
+            <textarea id="codeEditor" spellcheck="false" wrap="off"
+              class="editor-textarea flex-1 w-full h-full py-4 px-4 bg-transparent text-slate-200 text-xs sm:text-sm outline-none resize-none leading-relaxed border-none font-mono overflow-auto whitespace-pre"></textarea>
           </div>
         </div>
 
@@ -2705,10 +2707,139 @@
       const q = questionsStore.find(x => x.id === activeQuestionId) || questionsStore[0];
       document.getElementById('codeEditor').value = (q.templates&&q.templates[lang]) ? q.templates[lang] : (q.templates&&q.templates['c']||`// Write your code here`);
       document.getElementById('fileExtension').innerText = fileExtensions[lang]||lang;
+      if (typeof updateLineNumbers === 'function') updateLineNumbers();
     }
 
     function resetTemplate() { changeLanguage(); showToast("Template reset to default.", "info"); }
     function copyCode() { navigator.clipboard.writeText(document.getElementById('codeEditor').value); showToast("Code copied to clipboard!", "info"); }
+
+    // ======================= VS CODE LINE NUMBERS & AUTO-PAIRING =======================
+    function updateLineNumbers() {
+      const editor = document.getElementById('codeEditor');
+      const gutter = document.getElementById('lineNumbers');
+      if (!editor || !gutter) return;
+      const lines = editor.value.split('\n');
+      const lineCount = Math.max(1, lines.length);
+      const caretPos = editor.selectionStart || 0;
+      const activeLine = editor.value.slice(0, caretPos).split('\n').length;
+
+      let html = '';
+      for (let i = 1; i <= lineCount; i++) {
+        if (i === activeLine) {
+          html += `<div class="text-emerald-400 font-semibold">${i}</div>`;
+        } else {
+          html += `<div>${i}</div>`;
+        }
+      }
+      gutter.innerHTML = html;
+      gutter.scrollTop = editor.scrollTop;
+    }
+
+    (function initVSCodeEditor() {
+      const editor = document.getElementById('codeEditor');
+      const gutter = document.getElementById('lineNumbers');
+      if (!editor) return;
+
+      const pairs = { '(': ')', '{': '}', '[': ']', '"': '"', "'": "'" };
+      const closingChars = new Set([')', '}', ']', '"', "'"]);
+
+      editor.addEventListener('scroll', () => {
+        if (gutter) gutter.scrollTop = editor.scrollTop;
+      });
+      editor.addEventListener('input', updateLineNumbers);
+      editor.addEventListener('click', updateLineNumbers);
+      editor.addEventListener('keyup', updateLineNumbers);
+
+      editor.addEventListener('keydown', (e) => {
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const val = editor.value;
+        const key = e.key;
+
+        // 1. Tab / Shift+Tab indentation
+        if (key === 'Tab') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            const linePrefix = val.slice(lineStart, start);
+            const removeCount = linePrefix.startsWith('    ') ? 4 : (linePrefix.startsWith('\t') ? 1 : 0);
+            if (removeCount > 0) {
+              editor.value = val.slice(0, lineStart) + val.slice(lineStart + removeCount);
+              editor.selectionStart = editor.selectionEnd = Math.max(lineStart, start - removeCount);
+            }
+          } else {
+            editor.value = val.slice(0, start) + '    ' + val.slice(end);
+            editor.selectionStart = editor.selectionEnd = start + 4;
+          }
+          return;
+        }
+
+        // 2. Skip-over existing closing character (for quotes and closing brackets)
+        if (closingChars.has(key) && start === end && val[start] === key) {
+          // For quotes: only skip if not escaped
+          if ((key === '"' || key === "'") && start > 0 && val[start - 1] === '\\') {
+            return;
+          }
+          e.preventDefault();
+          editor.selectionStart = editor.selectionEnd = start + 1;
+          return;
+        }
+
+        // 3. Auto-close opening brackets & quotes (or wrap selection)
+        if (Object.prototype.hasOwnProperty.call(pairs, key)) {
+          if ((key === '"' || key === "'") && start > 0 && val[start - 1] === '\\') {
+            return;
+          }
+          e.preventDefault();
+          const close = pairs[key];
+          const selected = val.slice(start, end);
+          editor.value = val.slice(0, start) + key + selected + close + val.slice(end);
+          if (start === end) {
+            editor.selectionStart = editor.selectionEnd = start + 1;
+          } else {
+            editor.selectionStart = start + 1;
+            editor.selectionEnd = end + 1;
+          }
+          return;
+        }
+
+        // 4. Smart Backspace: delete matching pair if cursor is right between them
+        if (key === 'Backspace' && start === end && start > 0) {
+          const prev = val[start - 1];
+          const next = val[start];
+          if (pairs[prev] && pairs[prev] === next) {
+            e.preventDefault();
+            editor.value = val.slice(0, start - 1) + val.slice(start + 1);
+            editor.selectionStart = editor.selectionEnd = start - 1;
+            return;
+          }
+        }
+
+        // 5. Smart Enter: preserve indent & expand {} blocks cleanly
+        if (key === 'Enter') {
+          e.preventDefault();
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          const currentLine = val.slice(lineStart, start);
+          const indentMatch = currentLine.match(/^\s*/);
+          const indent = indentMatch ? indentMatch[0] : '';
+          const prevChar = val.slice(0, start).trimEnd().slice(-1);
+          const nextChar = val[end];
+
+          if (prevChar === '{' && nextChar === '}') {
+            const innerIndent = indent + '    ';
+            editor.value = val.slice(0, start) + '\n' + innerIndent + '\n' + indent + val.slice(end);
+            editor.selectionStart = editor.selectionEnd = start + 1 + innerIndent.length;
+          } else {
+            const extra = prevChar === '{' ? '    ' : '';
+            editor.value = val.slice(0, start) + '\n' + indent + extra + val.slice(end);
+            editor.selectionStart = editor.selectionEnd = start + 1 + indent.length + extra.length;
+          }
+          setTimeout(updateLineNumbers, 0);
+        }
+        setTimeout(updateLineNumbers, 0);
+      });
+      updateLineNumbers();
+    })();
 
     function toggleCustomInput() {
       const el = document.getElementById('customInputContainer');
